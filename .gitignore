@@ -1,0 +1,28 @@
+# Secrets
+.env
+.env.*
+accounts.json
+# Bridge runtime state
+store/
+bin/
+*.db
+*.db-shm
+*.db-wal
+*.part
+
+# Go
+discord-bridge/discord-bridge
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
