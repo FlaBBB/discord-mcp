@@ -22,8 +22,8 @@ account, 200 per channel, 7 days). Idle cost is one local Go process.
 
 ## Features
 
-- Multiple named accounts (bot or user) in one bridge process; choose one per
-  tool call.
+- Multiple accounts (bot or user) in one bridge process; select one per tool
+  call by username or Discord ID.
 - List servers, channels, DMs, members and message history.
 - Send and edit messages, upload files, react, delete messages, download
   attachments.
@@ -46,13 +46,13 @@ account, 200 per channel, 7 days). Idle cost is one local Go process.
 git clone https://github.com/FlaBBB/discord-mcp.git
 cd discord-mcp
 
-make build
-./bin/discord-bridge account add personal --mode bot   # prompts for the token
-./bin/discord-bridge serve
+make install
+discord-bridge add --mode bot   # prompts for the token
+discord-bridge serve
 ```
 
-`account add` verifies the token with Discord before saving it and prints the
-resolved identity. The token is read with hidden input (or from stdin with
+`add` verifies the token with Discord before saving it and prints the resolved
+identity. The token is read with hidden input (or from stdin with
 `--token-stdin`) and stored in an owner-only file, never in the repository.
 
 ### Bot setup
@@ -76,7 +76,7 @@ resolved identity. The token is read with hidden input (or from stdin with
 ### User token setup
 
 ```bash
-./bin/discord-bridge account add alt --mode user
+discord-bridge add --mode user
 ```
 
 The bridge sends the browser headers Discord expects from user clients; it still
@@ -84,28 +84,30 @@ contacts Discord only through REST. Read the warning above first.
 
 ## Multiple accounts
 
-Accounts are named; every tool accepts an optional `account` argument. If the
-name is omitted, the default account is used, or the only account when just one
-is configured.
+Accounts are identified by their Discord username and ID; there is no label to
+invent. Every tool accepts an optional `account` argument (either value). If it
+is omitted, the default account is used, or the only account when just one is
+configured.
 
 ```bash
-# add more accounts
-./bin/discord-bridge account add work --mode bot
-./bin/discord-bridge account add alt --mode user
+# add another account; the token prompt identifies it
+discord-bridge add --mode bot
+discord-bridge add --mode user
 
 # inspect (tokens are never printed)
-./bin/discord-bridge account list
-./bin/discord-bridge account list --verify
+discord-bridge list
+discord-bridge list --verify
 
 # choose the fallback for tool calls that omit `account`
-./bin/discord-bridge account default work
+discord-bridge default alice
 
 # remove an account and its cached messages
-./bin/discord-bridge account remove alt
+discord-bridge remove alice
 ```
 
-The bridge reloads account changes on the next request; no restart is needed. If several accounts exist and none is default, tools that omit `account`
-return an error listing the available names.
+The bridge reloads account changes on the next request; no restart is needed.
+If several accounts exist and none is default, tools that omit `account` return
+an error listing the available usernames and IDs.
 
 Accounts live at the platform config directory, normally:
 
@@ -143,13 +145,13 @@ If you started the bridge with `--api-token`, add the same value as
 `DISCORD_BRIDGE_TOKEN` in the MCP server's environment. The MCP process never
 sees a Discord token.
 
-Ask the agent to call `list_accounts`; it then passes `account="personal"` (or
-whichever name) on other tools.
+Ask the agent to call `list_accounts`; it then passes `account="alice"` (or
+the account ID) on other tools.
 
 ## Configuration
 
-Discord credentials are **not** configuration; use `account add`. The `serve`
-command accepts:
+Discord credentials are **not** configuration; use `add`. The `serve` command
+accepts:
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
@@ -233,6 +235,7 @@ Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
 ```bash
 make build      # static binary in bin/
+make install    # copy it to ~/.local/bin
 make test       # Go tests + Python tests
 make lint       # gofmt, go vet, ruff
 make mcp        # run the MCP server directly

@@ -43,7 +43,6 @@ type Bridge struct {
 
 // Status is one account's state as exposed to MCP clients.
 type Status struct {
-	Name          string      `json:"name"`
 	Authenticated bool        `json:"authenticated"`
 	Mode          string      `json:"mode"`
 	Account       *store.User `json:"account,omitempty"`
@@ -132,7 +131,6 @@ func (b *Bridge) Status() Status {
 	b.mu.RUnlock()
 
 	status := Status{
-		Name:          b.name,
 		Authenticated: account.ID != "",
 		Mode:          string(b.mode),
 		UptimeSeconds: int64(time.Since(b.started).Seconds()),

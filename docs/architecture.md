@@ -25,10 +25,10 @@
 - Owns Discord credentials, loaded from the accounts file.
 - Maintains one `discordgo` REST session per account, created lazily from the
   file and reused for rate-limit state.
-- Exposes a local JSON API; every scoped endpoint takes `?account=name`.
+- Exposes a local JSON API; every scoped endpoint takes `?account=username-or-id`.
 - Performs REST calls for each tool request, caching only what it fetched.
-- Reloads the accounts file when its mtime/size changes, so `account add/remove`
-  takes effect without a restart.
+- Reloads the accounts file when its mtime/size changes, so `add/remove` takes
+  effect without a restart.
 - Runs cache pruning per account at startup and every six hours.
 
 ### `discord-mcp-server` (Python)
@@ -40,23 +40,14 @@
 
 ## Account management
 
-The CLI writes `accounts.json`; the daemon only reads it.
+The CLI writes `accounts.json`; the daemon only reads it. The file is managed by
+the CLI, created with mode `0600` in the platform config directory.
 
-```json
-{
-  "version": 1,
-  "default": "personal",
-  "accounts": [
-    {"name": "personal", "mode": "bot", "token": "..."},
-    {"name": "alt", "mode": "user", "token": "..."}
-  ]
-}
-```
-
-- The file is created with mode `0600` in the platform config directory.
-- Names match `[A-Za-z0-9][A-Za-z0-9._-]{0,31}` and are unique.
+- Accounts are keyed by Discord ID; the username and display name are stored for
+  selection and presentation.
+- Adding an existing account updates it instead of creating a duplicate.
 - Tokens are never logged or returned by the API.
-- `account add` can verify a token with Discord before saving.
+- `add` verifies a token with Discord before saving.
 - Removing an account also deletes that account's cached rows.
 - The daemon authenticates new/changed accounts on reload. A broken token marks
   only that account unavailable; others keep serving.
@@ -69,8 +60,8 @@ sequenceDiagram
   participant MCP as MCP server
   participant B as discord-bridge
   participant D as Discord REST
-  Agent->>MCP: list_messages(account="personal", channel_id)
-  MCP->>B: GET /api/channels/{id}/messages?account=personal
+  Agent->>MCP: list_messages(account="alice", channel_id)
+  MCP->>B: GET /api/channels/{id}/messages?account=alice
   B->>B: resolve account, reuse REST session
   B->>D: GET /channels/{id}/messages
   D-->>B: message page

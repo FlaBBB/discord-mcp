@@ -36,8 +36,14 @@ func main() {
 	switch os.Args[1] {
 	case "serve":
 		cmdServe(os.Args[2:])
-	case "account":
-		cmdAccount(os.Args[2:])
+	case "add":
+		cmdAdd(os.Args[2:])
+	case "list", "ls":
+		cmdList(os.Args[2:])
+	case "default", "use":
+		cmdDefault(os.Args[2:])
+	case "remove", "rm", "delete":
+		cmdRemove(os.Args[2:])
 	case "version", "--version", "-version":
 		fmt.Println(version)
 	case "help", "--help", "-h":
@@ -53,11 +59,11 @@ func usage() {
 	fmt.Fprint(os.Stderr, `discord-bridge - on-demand Discord REST bridge
 
 Usage:
+  discord-bridge add [--mode bot|user] [--token-stdin]
+  discord-bridge list [--verify]
+  discord-bridge default <username|id>
+  discord-bridge remove <username|id> [--db path]
   discord-bridge serve [flags]
-  discord-bridge account add <name> --mode bot|user [flags]
-  discord-bridge account list [flags]
-  discord-bridge account default <name> [flags]
-  discord-bridge account remove <name> [flags]
   discord-bridge version
 
 Run "discord-bridge <command> --help" for command flags.
@@ -112,7 +118,7 @@ func cmdServe(args []string) {
 	if len(configured) == 0 {
 		manager.Close()
 		_ = st.Close()
-		fatal("no Discord accounts configured; run: discord-bridge account add <name> --mode bot")
+		fatal("no Discord accounts configured; run: discord-bridge add --mode bot")
 	}
 
 	server := &http.Server{
@@ -161,71 +167,20 @@ func cmdServe(args []string) {
 	}
 }
 
-func cmdAccount(args []string) {
-	if len(args) == 0 {
-		accountUsage()
-		os.Exit(2)
-	}
-	switch args[0] {
-	case "add":
-		accountAdd(args[1:])
-	case "list", "ls":
-		accountList(args[1:])
-	case "default", "use":
-		accountDefault(args[1:])
-	case "remove", "rm", "delete":
-		accountRemove(args[1:])
-	case "help", "--help", "-h":
-		accountUsage()
-	default:
-		fmt.Fprintf(os.Stderr, "discord-bridge account: unknown command %q\n\n", args[0])
-		accountUsage()
-		os.Exit(2)
-	}
-}
-
-func accountUsage() {
-	fmt.Fprint(os.Stderr, `Usage:
-  discord-bridge account add <name> --mode bot|user [--token-stdin] [--no-verify] [--force]
-  discord-bridge account list [--verify]
-  discord-bridge account default <name>
-  discord-bridge account remove <name> [--db path]
-
-Accounts live in an owner-only file (default: platform config dir,
-discord-mcp/accounts.json). Tokens are never printed.
-`)
-}
-
-func accountAdd(args []string) {
-	fs := flag.NewFlagSet("account add", flag.ExitOnError)
+func cmdAdd(args []string) {
+	fs := flag.NewFlagSet("add", flag.ExitOnError)
 	accountsPath := mustAccountsPath()
 	fs.StringVar(&accountsPath, "accounts-file", accountsPath, "accounts file path")
 	modeRaw := fs.String("mode", "bot", "bot or user")
 	tokenStdin := fs.Bool("token-stdin", false, "read the token from stdin instead of prompting")
-	noVerify := fs.Bool("no-verify", false, "save without checking the token with Discord")
-	force := fs.Bool("force", false, "replace an existing account with the same name")
-	name, flagArgs := nameAndFlags(args)
-	_ = fs.Parse(flagArgs)
-	if name == "" && fs.NArg() == 1 {
-		name = strings.TrimSpace(fs.Arg(0))
-	} else if name == "" || fs.NArg() != 0 {
-		accountUsage()
+	_ = fs.Parse(args)
+	if fs.NArg() != 0 {
+		usage()
 		os.Exit(2)
-	}
-	if !accounts.ValidName(name) {
-		fatal("account name must match [A-Za-z0-9][A-Za-z0-9._-]{0,31}")
 	}
 	mode := config.Mode(strings.ToLower(*modeRaw))
 	if mode != config.ModeBot && mode != config.ModeUser {
 		fatal("--mode must be bot or user")
-	}
-
-	reg, err := accounts.Load(accountsPath)
-	if err != nil {
-		fatal("%v", err)
-	}
-	if _, exists := reg.Get(name); exists && !*force {
-		fatal("account %q already exists; use --force to replace it", name)
 	}
 
 	token, err := readToken(*tokenStdin)
@@ -235,25 +190,42 @@ func accountAdd(args []string) {
 	if token == "" {
 		fatal("token is empty")
 	}
-	if !*noVerify {
-		user, err := bridge.CheckToken(mode, token)
-		if err != nil {
-			fatal("%v", err)
-		}
-		fmt.Fprintf(os.Stderr, "Verified as %s (%s)\n", user.DisplayName, user.ID)
+	user, err := bridge.CheckToken(mode, token)
+	if err != nil {
+		fatal("%v", err)
 	}
 
-	if err := reg.Add(accounts.Account{Name: name, Mode: mode, Token: token}, *force); err != nil {
+	key := user.Username
+	if !accounts.ValidName(key) {
+		key = user.ID
+	}
+	reg, err := accounts.Load(accountsPath)
+	if err != nil {
+		fatal("%v", err)
+	}
+	added, err := reg.Upsert(accounts.Account{
+		ID:         user.ID,
+		Username:   user.Username,
+		GlobalName: user.GlobalName,
+		Name:       key,
+		Mode:       mode,
+		Token:      token,
+	})
+	if err != nil {
 		fatal("%v", err)
 	}
 	if err := reg.Save(); err != nil {
 		fatal("%v", err)
 	}
-	fmt.Printf("Added account %q (%s) in %s\n", name, mode, accountsPath)
+	verb := "Updated"
+	if added {
+		verb = "Added"
+	}
+	fmt.Printf("%s %s (%s)\n", verb, user.Username, mode)
 }
 
-func accountList(args []string) {
-	fs := flag.NewFlagSet("account list", flag.ExitOnError)
+func cmdList(args []string) {
+	fs := flag.NewFlagSet("list", flag.ExitOnError)
 	accountsPath := mustAccountsPath()
 	fs.StringVar(&accountsPath, "accounts-file", accountsPath, "accounts file path")
 	verify := fs.Bool("verify", false, "check every token with Discord")
@@ -268,8 +240,9 @@ func accountList(args []string) {
 		fmt.Println("No accounts configured.")
 		return
 	}
-	fmt.Printf("%-20s %-6s %-8s %s\n", "NAME", "MODE", "DEFAULT", "STATUS")
+	fmt.Printf("%-20s %-24s %-6s %-8s %s\n", "ID", "USERNAME", "MODE", "DEFAULT", "STATUS")
 	for _, a := range list {
+		id, username := a.ID, a.Username
 		defaultMark := ""
 		if a.Name == reg.Default() {
 			defaultMark = "*"
@@ -277,60 +250,83 @@ func accountList(args []string) {
 		status := ""
 		if *verify {
 			user, err := bridge.CheckToken(a.Mode, a.Token)
-			if err != nil {
+			switch {
+			case err != nil:
 				status = "error: " + err.Error()
-			} else {
-				status = fmt.Sprintf("ok: %s (%s)", user.DisplayName, user.ID)
+			case a.ID != "" && a.ID != user.ID:
+				status = "error: token belongs to " + user.Username
+			default:
+				if id == "" {
+					id = user.ID
+				}
+				if username == "" {
+					username = user.Username
+				}
+				status = "ok"
 			}
 		}
-		fmt.Printf("%-20s %-6s %-8s %s\n", a.Name, a.Mode, defaultMark, status)
+		if id == "" {
+			id = "-"
+		}
+		if username == "" {
+			username = "-"
+		}
+		fmt.Printf("%-20s %-24s %-6s %-8s %s\n", id, username, a.Mode, defaultMark, status)
 	}
 }
 
-func accountDefault(args []string) {
-	fs := flag.NewFlagSet("account default", flag.ExitOnError)
+func cmdDefault(args []string) {
+	fs := flag.NewFlagSet("default", flag.ExitOnError)
 	accountsPath := mustAccountsPath()
 	fs.StringVar(&accountsPath, "accounts-file", accountsPath, "accounts file path")
-	name, flagArgs := nameAndFlags(args)
+	query, flagArgs := nameAndFlags(args)
 	_ = fs.Parse(flagArgs)
-	if name == "" && fs.NArg() == 1 {
-		name = fs.Arg(0)
-	} else if name == "" || fs.NArg() != 0 {
-		accountUsage()
+	if query == "" && fs.NArg() == 1 {
+		query = strings.TrimSpace(fs.Arg(0))
+	} else if query == "" || fs.NArg() != 0 {
+		usage()
 		os.Exit(2)
 	}
 	reg, err := accounts.Load(accountsPath)
 	if err != nil {
 		fatal("%v", err)
 	}
-	if err := reg.SetDefault(name); err != nil {
+	account, err := reg.Resolve(query)
+	if err != nil {
+		fatal("%v", err)
+	}
+	if err := reg.SetDefault(account.Name); err != nil {
 		fatal("%v", err)
 	}
 	if err := reg.Save(); err != nil {
 		fatal("%v", err)
 	}
-	fmt.Printf("Default account is now %q\n", name)
+	fmt.Printf("Default account: %s\n", account.Label())
 }
 
-func accountRemove(args []string) {
-	fs := flag.NewFlagSet("account remove", flag.ExitOnError)
+func cmdRemove(args []string) {
+	fs := flag.NewFlagSet("remove", flag.ExitOnError)
 	accountsPath := mustAccountsPath()
 	cfg := config.Default()
 	fs.StringVar(&accountsPath, "accounts-file", accountsPath, "accounts file path")
 	fs.StringVar(&cfg.DBPath, "db", cfg.DBPath, "cache database path")
-	name, flagArgs := nameAndFlags(args)
+	query, flagArgs := nameAndFlags(args)
 	_ = fs.Parse(flagArgs)
-	if name == "" && fs.NArg() == 1 {
-		name = fs.Arg(0)
-	} else if name == "" || fs.NArg() != 0 {
-		accountUsage()
+	if query == "" && fs.NArg() == 1 {
+		query = strings.TrimSpace(fs.Arg(0))
+	} else if query == "" || fs.NArg() != 0 {
+		usage()
 		os.Exit(2)
 	}
 	reg, err := accounts.Load(accountsPath)
 	if err != nil {
 		fatal("%v", err)
 	}
-	if _, err := reg.Remove(name); err != nil {
+	account, err := reg.Resolve(query)
+	if err != nil {
+		fatal("%v", err)
+	}
+	if _, err := reg.Remove(account.Name); err != nil {
 		fatal("%v", err)
 	}
 	if err := reg.Save(); err != nil {
@@ -342,13 +338,13 @@ func accountRemove(args []string) {
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "warning: account removed, but cache cleanup failed: %v\n", err)
 		} else {
-			if err := st.DeleteAccount(name); err != nil {
+			if err := st.DeleteAccount(account.Name); err != nil {
 				fmt.Fprintf(os.Stderr, "warning: account removed, but cache cleanup failed: %v\n", err)
 			}
 			_ = st.Close()
 		}
 	}
-	fmt.Printf("Removed account %q\n", name)
+	fmt.Printf("Removed %s\n", account.Label())
 }
 
 func readToken(fromStdin bool) (string, error) {
@@ -376,8 +372,8 @@ func readToken(fromStdin bool) (string, error) {
 	return strings.TrimSpace(line), nil
 }
 
-// nameAndFlags keeps the natural "account add NAME --mode bot" form, because
-// the standard flag package stops parsing at the first positional argument.
+// nameAndFlags keeps the natural "default USER --accounts-file PATH" form,
+// because the standard flag package stops parsing at the first positional argument.
 func nameAndFlags(args []string) (string, []string) {
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		return strings.TrimSpace(args[0]), args[1:]

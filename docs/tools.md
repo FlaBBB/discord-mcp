@@ -1,7 +1,7 @@
 # Tool reference
 
 All IDs are Discord snowflakes and must be passed as strings. Every account-scoped
-tool accepts an optional `account` argument: the configured account name. If it is
+tool accepts an optional `account` argument: the Discord username or ID. If it is
 omitted, the bridge uses its default account, or the only configured account. Call
 `list_accounts` first when several accounts are configured.
 
@@ -15,8 +15,9 @@ tool cannot see data that was never fetched.
 Returns every configured account without tokens:
 
 ```json
-[{"name": "personal", "mode": "bot", "default": true, "authenticated": true,
-  "account": {"id": "...", "username": "...", "display_name": "..."}}]
+[{"id": "...", "username": "alice", "global_name": "Alice", "mode": "user",
+  "default": true, "authenticated": true,
+  "account": {"id": "...", "username": "alice", "display_name": "Alice"}}]
 ```
 
 An account with an invalid or revoked token includes `error` and
@@ -24,7 +25,7 @@ An account with an invalid or revoked token includes `error` and
 
 ### `get_account(account=None)`
 
-Returns one account's `{name, authenticated, mode, account, uptime_seconds}`.
+Returns one account's `{authenticated, mode, account, uptime_seconds}`.
 Omit `account` to use the default.
 
 ## Servers

@@ -43,10 +43,10 @@ func TestManagerReloadsAccountsFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := reg.Add(accounts.Account{Name: "primary", Mode: config.ModeBot, Token: "token-a"}, false); err != nil {
+	if err := reg.Add(accounts.Account{Name: "primary", ID: "1", Username: "primary", Mode: config.ModeBot, Token: "token-a"}, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := reg.Add(accounts.Account{Name: "work", Mode: config.ModeBot, Token: "token-b"}, false); err != nil {
+	if err := reg.Add(accounts.Account{Name: "work", ID: "2", Username: "work", Mode: config.ModeBot, Token: "token-b"}, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := reg.Save(); err != nil {
@@ -76,9 +76,9 @@ func TestManagerReloadsAccountsFile(t *testing.T) {
 	}
 	for _, s := range statuses {
 		if !s.Authenticated || s.Error != "" {
-			t.Fatalf("account %s not authenticated: %+v", s.Name, s)
+			t.Fatalf("account %s not authenticated: %+v", s.Username, s)
 		}
-		if s.Name == "primary" && !s.Default {
+		if s.Username == "primary" && !s.Default {
 			t.Fatal("primary should be the default")
 		}
 	}
@@ -97,13 +97,19 @@ func TestManagerReloadsAccountsFile(t *testing.T) {
 	if work.Status().Account == nil || work.Status().Account.ID != "2" {
 		t.Fatalf("work status = %+v", work.Status())
 	}
+	if _, err := manager.Get("primary"); err != nil {
+		t.Fatalf("username lookup failed: %v", err)
+	}
+	if _, err := manager.Get("1"); err != nil {
+		t.Fatalf("ID lookup failed: %v", err)
+	}
 
 	// Add an account by editing the file, as the CLI does.
 	reg, err = accounts.Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := reg.Add(accounts.Account{Name: "third", Mode: config.ModeBot, Token: "token-b"}, false); err != nil {
+	if err := reg.Add(accounts.Account{Name: "third", ID: "3", Username: "third", Mode: config.ModeBot, Token: "token-b"}, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := reg.Save(); err != nil {

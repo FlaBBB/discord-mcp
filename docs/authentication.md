@@ -7,7 +7,7 @@ HTTP API, or logs.
 ## Add an account
 
 ```bash
-./bin/discord-bridge account add personal --mode bot
+discord-bridge add --mode bot
 ```
 
 The command prompts for the token with hidden input, verifies it with Discord's
@@ -20,13 +20,11 @@ The command prompts for the token with hidden input, verifies it with Discord's
 Non-interactive setups can pipe the token:
 
 ```bash
-printf '%s' "$TOKEN" | ./bin/discord-bridge account add personal --mode bot --token-stdin
+printf '%s' "$TOKEN" | discord-bridge add --mode bot --token-stdin
 ```
 
-Use `--no-verify` to save without contacting Discord (for example while offline);
-the daemon will show the account as unavailable until the token works.
-
-If the name already exists, `account add` refuses unless `--force` is given.
+The account is keyed by its Discord ID, so running `add` again for the same
+account updates its token instead of creating a duplicate.
 
 ## Bot mode (recommended)
 
@@ -66,7 +64,7 @@ are sufficient.
 > path.
 
 ```bash
-./bin/discord-bridge account add alt --mode user
+discord-bridge add --mode user
 ```
 
 The bridge sends no `Bot ` prefix, uses Discord's browser user-agent and
@@ -78,17 +76,17 @@ to lose it. Do not use a primary account.
 ## Manage accounts
 
 ```bash
-# list names, modes and the default marker; tokens are never printed
-./bin/discord-bridge account list
+# list IDs, usernames, modes and the default marker; tokens are never printed
+discord-bridge list
 
 # check every token with Discord
-./bin/discord-bridge account list --verify
+discord-bridge list --verify
 
 # choose the account used when a tool omits `account`
-./bin/discord-bridge account default personal
+discord-bridge default alice
 
 # remove the account and its cached messages
-./bin/discord-bridge account remove alt
+discord-bridge remove alice
 ```
 
 The bridge reloads the accounts file on the next request, so adding or removing
@@ -99,7 +97,7 @@ can call `list_accounts` first.
 Override the file location on any command:
 
 ```bash
-./bin/discord-bridge serve --accounts-file /path/to/accounts.json
+discord-bridge serve --accounts-file /path/to/accounts.json
 # or set DISCORD_ACCOUNTS_FILE
 ```
 
@@ -109,7 +107,7 @@ The bridge binds to `127.0.0.1` by default. If another process or machine can
 reach the port, pass a bearer token:
 
 ```bash
-./bin/discord-bridge serve --api-token "$(openssl rand -hex 32)"
+discord-bridge serve --api-token "$(openssl rand -hex 32)"
 ```
 
 Then set the same value as `DISCORD_BRIDGE_TOKEN` in the MCP server environment.
@@ -120,7 +118,7 @@ The bridge refuses to start on a non-loopback address without this token.
 - The accounts file is created with mode `0600`; keep it that way.
 - Never commit the file, paste a token into an issue, or pass a token as a
   command-line argument (it would land in shell history and `ps`).
-- The MCP server does not receive Discord tokens; it only sees account names.
+- The MCP server does not receive Discord tokens; it only sees usernames and IDs.
 - Rotate a leaked token immediately in the Developer Portal (bot) or by logging
   out all sessions (user).
 - `--api-token` protects the local API but is not a substitute for filesystem
@@ -130,8 +128,8 @@ The bridge refuses to start on a non-loopback address without this token.
 
 | Symptom | Likely cause |
 | --- | --- |
-| `Discord rejected the token` during `account add` | Wrong or revoked token; do not include `Bot `. |
-| `account "x" is unavailable` | Token was valid when saved but now fails; check `account list --verify`. |
+| `Discord rejected the token` during `add` | Wrong or revoked token; do not include `Bot `. |
+| `account "x" is unavailable` | Token was valid when saved but now fails; check `list --verify`. |
 | `account is required: available accounts: [...]` | Several accounts, no default; set one or pass `account` in the tool. |
 | `error: account ... has an empty token` | Accounts file was edited by hand; re-add with the CLI. |
 | `403 Missing Access` on messages | Bot lacks View Channel / Read Message History in that channel. |

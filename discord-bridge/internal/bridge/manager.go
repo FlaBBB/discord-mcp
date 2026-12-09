@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,7 +26,9 @@ var (
 
 // AccountStatus is the public, token-free view of one configured account.
 type AccountStatus struct {
-	Name          string      `json:"name"`
+	ID            string      `json:"id,omitempty"`
+	Username      string      `json:"username,omitempty"`
+	GlobalName    string      `json:"global_name,omitempty"`
 	Mode          string      `json:"mode"`
 	Default       bool        `json:"default"`
 	Authenticated bool        `json:"authenticated"`
@@ -119,14 +122,14 @@ func (m *Manager) Refresh() error {
 		br, err := New(m.cfg, acct, m.store, m.log)
 		if err != nil {
 			next[acct.Name] = &entry{account: acct, err: err, lastAttempt: time.Now()}
-			m.log.Error("load account", "account", acct.Name, "err", err)
+			m.log.Error("load account", "account", acct.Label(), "err", err)
 			continue
 		}
 		authErr := br.Authenticate()
 		if authErr != nil {
-			m.log.Warn("account authentication failed", "account", acct.Name, "err", authErr)
+			m.log.Warn("account authentication failed", "account", acct.Label(), "err", authErr)
 		} else {
-			m.log.Info("account ready", "account", acct.Name, "mode", acct.Mode)
+			m.log.Info("account ready", "account", acct.Label(), "mode", acct.Mode)
 		}
 		next[acct.Name] = &entry{account: acct, bridge: br, err: authErr, lastAttempt: time.Now()}
 	}
@@ -184,14 +187,21 @@ func (m *Manager) Accounts() ([]AccountStatus, error) {
 	for _, name := range names {
 		e := m.entries[name]
 		status := AccountStatus{
-			Name:    name,
-			Mode:    string(e.account.Mode),
-			Default: name == m.defaultName,
+			ID:         e.account.ID,
+			Username:   e.account.Username,
+			GlobalName: e.account.GlobalName,
+			Mode:       string(e.account.Mode),
+			Default:    name == m.defaultName,
 		}
 		if e.bridge != nil {
 			bs := e.bridge.Status()
 			status.Authenticated = bs.Authenticated
 			status.Account = bs.Account
+			if bs.Account != nil {
+				status.ID = bs.Account.ID
+				status.Username = bs.Account.Username
+				status.GlobalName = bs.Account.GlobalName
+			}
 		}
 		if e.err != nil {
 			status.Error = e.err.Error()
@@ -227,12 +237,46 @@ func (m *Manager) Get(name string) (*Bridge, error) {
 	}
 	e, ok := m.entries[name]
 	if !ok {
+		e, ok = m.findLocked(name)
+	}
+	if !ok {
 		return nil, fmt.Errorf("%w: %q; available accounts: %s", ErrUnknownAccount, name, m.namesLocked())
 	}
 	if e.err != nil {
 		return nil, fmt.Errorf("account %q is unavailable: %w", name, e.err)
 	}
 	return e.bridge, nil
+}
+
+// findLocked resolves a username, global name, or Discord ID in addition to the
+// internal key. Identity from the authenticated session wins over the file, so
+// older accounts without stored identity still resolve.
+func (m *Manager) findLocked(query string) (*entry, bool) {
+	var match *entry
+	for _, e := range m.entries {
+		if e.matches(query) {
+			if match != nil && match != e {
+				return nil, false
+			}
+			match = e
+		}
+	}
+	return match, match != nil
+}
+
+func (e *entry) matches(query string) bool {
+	candidates := []string{e.account.ID, e.account.Username, e.account.GlobalName, e.account.Name}
+	if e.bridge != nil {
+		if user := e.bridge.Status().Account; user != nil {
+			candidates = append(candidates, user.ID, user.Username, user.GlobalName)
+		}
+	}
+	for _, candidate := range candidates {
+		if candidate != "" && strings.EqualFold(candidate, query) {
+			return true
+		}
+	}
+	return false
 }
 
 // DefaultName returns the configured default account.
@@ -244,8 +288,8 @@ func (m *Manager) DefaultName() string {
 
 func (m *Manager) namesLocked() string {
 	names := make([]string, 0, len(m.entries))
-	for name := range m.entries {
-		names = append(names, name)
+	for _, e := range m.entries {
+		names = append(names, e.account.Label())
 	}
 	sort.Strings(names)
 	return fmt.Sprint(names)

@@ -93,7 +93,7 @@ func TestRESTWithoutGateway(t *testing.T) {
 	if err := b.Authenticate(); err != nil {
 		t.Fatal(err)
 	}
-	if status := b.Status(); !status.Authenticated || status.Name != "primary" || status.Account == nil || status.Account.ID != "u1" {
+	if status := b.Status(); !status.Authenticated || status.Account == nil || status.Account.ID != "u1" {
 		t.Fatalf("status = %+v", status)
 	}
 

@@ -1,7 +1,7 @@
 """MCP tools for Discord.
 
 Every tool maps to one request against the local discord-bridge daemon. The
-bridge holds the credentials, selects an account by name, performs Discord REST
+bridge holds the credentials, selects an account by username or ID, performs Discord REST
 calls on demand, and keeps a bounded per-account SQLite cache.
 """
 
@@ -41,9 +41,9 @@ def _target(channel_id: str | None, recipient: str | None) -> dict[str, str]:
 def list_accounts() -> list[dict[str, Any]]:
     """List configured Discord accounts without exposing their tokens.
 
-    Returns each account's name, mode (bot or user), default flag, auth status,
-    and the resolved Discord identity. Use a `name` as the `account` argument on
-    other tools when several accounts are configured.
+    Returns each account's ID, username, mode (bot or user), default flag, auth
+    status, and resolved Discord identity. Pass the username or ID as the
+    `account` argument on other tools when several accounts are configured.
     """
     return _client.get("/accounts")
 
@@ -53,7 +53,7 @@ def get_account(account: str | None = None) -> dict[str, Any]:
     """Return one account's mode, auth status and resolved Discord identity.
 
     Omit `account` to use the bridge's default account (or the only account).
-    Call this first when a tool fails, then `list_accounts` if the name is
+    Call this first when a tool fails, then `list_accounts` if the selection is
     rejected.
     """
     return _client.get("/account", params=_params(account))

@@ -17,11 +17,26 @@ import (
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$`)
 
-// Account is one Discord identity.
+// Account is one Discord identity. Name is an internal key; new accounts use
+// the Discord username or ID, and the CLI never asks the user for it.
 type Account struct {
-	Name  string      `json:"name"`
-	Mode  config.Mode `json:"mode"`
-	Token string      `json:"token"`
+	ID         string      `json:"id,omitempty"`
+	Username   string      `json:"username,omitempty"`
+	GlobalName string      `json:"global_name,omitempty"`
+	Name       string      `json:"name"`
+	Mode       config.Mode `json:"mode"`
+	Token      string      `json:"token"`
+}
+
+// Label is the user-facing identifier: username, then ID, then internal name.
+func (a Account) Label() string {
+	if a.Username != "" {
+		return a.Username
+	}
+	if a.ID != "" {
+		return a.ID
+	}
+	return a.Name
 }
 
 // Data is the on-disk file.
@@ -87,8 +102,62 @@ func (r *Registry) Default() string { return r.data.Default }
 // Accounts returns a sorted copy of the configured accounts.
 func (r *Registry) Accounts() []Account {
 	out := append([]Account(nil), r.data.Accounts...)
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	sort.Slice(out, func(i, j int) bool { return out[i].Label() < out[j].Label() })
 	return out
+}
+
+// Resolve finds an account by exact ID, username, global name, or internal
+// name. A query matching more than one account is an error.
+func (r *Registry) Resolve(query string) (Account, error) {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return Account{}, errors.New("account is required")
+	}
+	var matches []Account
+	for _, a := range r.data.Accounts {
+		if a.Name == query || a.ID == query ||
+			strings.EqualFold(a.Username, query) || strings.EqualFold(a.GlobalName, query) {
+			matches = append(matches, a)
+		}
+	}
+	switch len(matches) {
+	case 0:
+		return Account{}, fmt.Errorf("account %q not found", query)
+	case 1:
+		return matches[0], nil
+	default:
+		labels := make([]string, len(matches))
+		for i, a := range matches {
+			labels[i] = a.Label()
+		}
+		return Account{}, fmt.Errorf("account %q is ambiguous: %s", query, strings.Join(labels, ", "))
+	}
+}
+
+// Upsert adds an account, or replaces the existing account with the same ID or
+// internal name. It reports whether a new row was added.
+func (r *Registry) Upsert(account Account) (bool, error) {
+	account.Name = strings.TrimSpace(account.Name)
+	account.Token = strings.TrimSpace(account.Token)
+	if err := validateAccount(account); err != nil {
+		return false, err
+	}
+	for i, existing := range r.data.Accounts {
+		if account.ID != "" && existing.ID == account.ID {
+			account.Name = existing.Name // keep the cache scope stable
+			r.data.Accounts[i] = account
+			return false, nil
+		}
+		if existing.Name == account.Name {
+			r.data.Accounts[i] = account
+			return false, nil
+		}
+	}
+	r.data.Accounts = append(r.data.Accounts, account)
+	if r.data.Default == "" {
+		r.data.Default = account.Name
+	}
+	return true, nil
 }
 
 // Get returns one account by exact name.
@@ -192,17 +261,32 @@ func (r *Registry) Save() error {
 }
 
 func validate(data Data) error {
-	seen := make(map[string]bool, len(data.Accounts))
+	names := make(map[string]bool, len(data.Accounts))
+	ids := make(map[string]bool, len(data.Accounts))
+	usernames := make(map[string]bool, len(data.Accounts))
 	for _, a := range data.Accounts {
 		if err := validateAccount(a); err != nil {
 			return err
 		}
-		if seen[a.Name] {
-			return fmt.Errorf("duplicate account name %q", a.Name)
+		if names[a.Name] {
+			return fmt.Errorf("duplicate account key %q", a.Name)
 		}
-		seen[a.Name] = true
+		names[a.Name] = true
+		if a.ID != "" {
+			if ids[a.ID] {
+				return fmt.Errorf("duplicate Discord ID %q", a.ID)
+			}
+			ids[a.ID] = true
+		}
+		if a.Username != "" {
+			u := strings.ToLower(a.Username)
+			if usernames[u] {
+				return fmt.Errorf("duplicate Discord username %q", a.Username)
+			}
+			usernames[u] = true
+		}
 	}
-	if data.Default != "" && !seen[data.Default] {
+	if data.Default != "" && !names[data.Default] {
 		return fmt.Errorf("default account %q is not configured", data.Default)
 	}
 	return nil

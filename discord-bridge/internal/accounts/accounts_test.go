@@ -84,3 +84,34 @@ func TestRegistryRejectsInvalidAccounts(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveAndUpsertByIdentity(t *testing.T) {
+	reg, err := Load(filepath.Join(t.TempDir(), "accounts.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := Account{ID: "123456789012345678", Username: "alice", GlobalName: "Alice", Name: "alice", Mode: config.ModeUser, Token: "token-a"}
+	added, err := reg.Upsert(first)
+	if err != nil || !added {
+		t.Fatalf("Upsert first = %v, %v", added, err)
+	}
+	for _, query := range []string{"alice", "Alice", "123456789012345678", "alice"} {
+		account, err := reg.Resolve(query)
+		if err != nil {
+			t.Fatalf("Resolve(%q): %v", query, err)
+		}
+		if account.ID != first.ID {
+			t.Fatalf("Resolve(%q) = %+v", query, account)
+		}
+	}
+
+	updated := first
+	updated.Token = "token-b"
+	added, err = reg.Upsert(updated)
+	if err != nil || added {
+		t.Fatalf("Upsert update = %v, %v", added, err)
+	}
+	if list := reg.Accounts(); len(list) != 1 || list[0].Token != "token-b" {
+		t.Fatalf("accounts = %+v", list)
+	}
+}

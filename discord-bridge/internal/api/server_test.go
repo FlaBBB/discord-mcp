@@ -44,7 +44,7 @@ func TestAccountRouting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := reg.Add(accounts.Account{Name: "primary", Mode: config.ModeBot, Token: "token"}, false); err != nil {
+	if err := reg.Add(accounts.Account{Name: "primary", ID: "1", Username: "primary", Mode: config.ModeBot, Token: "token"}, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := reg.Save(); err != nil {
@@ -79,7 +79,7 @@ func TestAccountRouting(t *testing.T) {
 
 	var accountsList []bridge.AccountStatus
 	getJSON(t, apiServer.URL+"/api/accounts", &accountsList)
-	if len(accountsList) != 1 || accountsList[0].Name != "primary" || !accountsList[0].Authenticated {
+	if len(accountsList) != 1 || accountsList[0].Username != "primary" || !accountsList[0].Authenticated {
 		t.Fatalf("accounts = %+v", accountsList)
 	}
 
