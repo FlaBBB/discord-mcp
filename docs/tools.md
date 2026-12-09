@@ -15,9 +15,8 @@ tool cannot see data that was never fetched.
 Returns every configured account without tokens:
 
 ```json
-[{"id": "...", "username": "alice", "global_name": "Alice", "mode": "user",
-  "default": true, "authenticated": true,
-  "account": {"id": "...", "username": "alice", "display_name": "Alice"}}]
+[{"id": "123456789012345678", "username": "alice", "global_name": "Alice",
+  "mode": "user", "default": true, "authenticated": true}]
 ```
 
 An account with an invalid or revoked token includes `error` and

@@ -26,14 +26,13 @@ var (
 
 // AccountStatus is the public, token-free view of one configured account.
 type AccountStatus struct {
-	ID            string      `json:"id,omitempty"`
-	Username      string      `json:"username,omitempty"`
-	GlobalName    string      `json:"global_name,omitempty"`
-	Mode          string      `json:"mode"`
-	Default       bool        `json:"default"`
-	Authenticated bool        `json:"authenticated"`
-	Account       *store.User `json:"account,omitempty"`
-	Error         string      `json:"error,omitempty"`
+	ID            string `json:"id,omitempty"`
+	Username      string `json:"username,omitempty"`
+	GlobalName    string `json:"global_name,omitempty"`
+	Mode          string `json:"mode"`
+	Default       bool   `json:"default"`
+	Authenticated bool   `json:"authenticated"`
+	Error         string `json:"error,omitempty"`
 }
 
 type entry struct {
@@ -196,7 +195,6 @@ func (m *Manager) Accounts() ([]AccountStatus, error) {
 		if e.bridge != nil {
 			bs := e.bridge.Status()
 			status.Authenticated = bs.Authenticated
-			status.Account = bs.Account
 			if bs.Account != nil {
 				status.ID = bs.Account.ID
 				status.Username = bs.Account.Username
