@@ -77,7 +77,7 @@
     <div class="diagram-container">
       <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="architecture-title architecture-desc">
         <title id="architecture-title">On-demand Discord bridge</title>
-        <desc id="architecture-desc">Architecture diagram: an MCP client talks to a local MCP server, which calls a Go bridge; the bridge reads account credentials, uses a per-account SQLite cache, and calls Discord's REST API on demand.</desc>
+        <desc id="architecture-desc">Architecture diagram: an MCP client talks over stdio to a local MCP server, which calls a Go bridge over HTTP; the bridge reads account credentials, keeps a per-account SQLite cache, and calls Discord's REST API only on demand.</desc>
 
         <defs>
           <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
@@ -93,103 +93,108 @@
 
         <rect width="100%" height="100%" fill="#f5f5f5"/>
 
-        <!-- Trust boundary -->
-        <rect x="64" y="96" width="928" height="464" rx="8"
+        <!-- Zone: local trust boundary. 32px side padding, 64px top/bottom, centred on the main flow row (y=336) -->
+        <rect x="64" y="96" width="772" height="480" rx="8"
               fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
-        <rect x="80" y="104" width="64" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="112" y="113" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace"
+        <rect x="80" y="100" width="40" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="100" y="109" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace"
               text-anchor="middle" letter-spacing="0.14em">LOCAL</text>
 
-        <!-- Arrows first -->
-        <line x1="256" y1="336" x2="344" y2="336" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-        <line x1="504" y1="336" x2="632" y2="336" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
-        <line x1="812" y1="336" x2="1040" y2="336" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
-        <line x1="700" y1="232" x2="700" y2="300" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-        <line x1="700" y1="448" x2="700" y2="372" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- Arrows first (behind boxes). Each points from caller to callee. -->
+        <line x1="256" y1="336" x2="360" y2="336" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="520" y1="336" x2="624" y2="336" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <line x1="804" y1="336" x2="1056" y2="336" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <line x1="714" y1="300" x2="714" y2="232" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="714" y1="372" x2="714" y2="440" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
 
-        <!-- Arrow labels -->
-        <rect x="280" y="316" width="40" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="300" y="325" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace"
+        <!-- Arrow labels: 8px above horizontal strokes, 8px beside vertical strokes -->
+        <rect x="288" y="316" width="40" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="308" y="325" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace"
               text-anchor="middle" letter-spacing="0.08em">STDIO</text>
 
-        <rect x="548" y="316" width="40" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="568" y="325" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', monospace"
+        <rect x="552" y="316" width="40" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="572" y="325" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', monospace"
               text-anchor="middle" letter-spacing="0.08em">HTTP</text>
 
-        <rect x="906" y="316" width="40" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="926" y="325" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace"
+        <rect x="910" y="316" width="40" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="930" y="325" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace"
               text-anchor="middle" letter-spacing="0.08em">REST</text>
 
-        <rect x="716" y="252" width="76" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="754" y="261" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace"
+        <rect x="722" y="260" width="76" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="760" y="269" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace"
               text-anchor="middle" letter-spacing="0.08em">READ / WRITE</text>
 
-        <rect x="716" y="400" width="56" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="744" y="409" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace"
-              text-anchor="middle" letter-spacing="0.08em">TOKENS</text>
+        <rect x="722" y="400" width="68" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="756" y="409" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.08em">READ TOKENS</text>
 
-        <!-- Nodes -->
+        <!-- Node: MCP client (input / external) -->
         <rect x="96" y="300" width="160" height="72" rx="6" fill="#f5f5f5"/>
         <rect x="96" y="300" width="160" height="72" rx="6" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
-        <rect x="104" y="306" width="44" height="12" rx="2" fill="transparent" stroke="rgba(90,101,128,0.40)" stroke-width="0.8"/>
-        <text x="126" y="315" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace"
-              text-anchor="middle" letter-spacing="0.08em">CLIENT</text>
+        <rect x="104" y="306" width="28" height="12" rx="2" fill="transparent" stroke="rgba(90,101,128,0.40)" stroke-width="0.8"/>
+        <text x="118" y="315" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.08em">EXT</text>
         <text x="176" y="340" fill="#2d3142" font-size="12" font-weight="600"
               font-family="'Geist', sans-serif" text-anchor="middle">MCP client</text>
         <text x="176" y="356" fill="#4f5d75" font-size="9"
               font-family="'Geist Mono', monospace" text-anchor="middle">Claude · Cursor</text>
 
-        <rect x="344" y="300" width="160" height="72" rx="6" fill="#f5f5f5"/>
-        <rect x="344" y="300" width="160" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="352" y="306" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
-        <text x="368" y="315" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace"
-              text-anchor="middle" letter-spacing="0.08em">MCP</text>
-        <text x="424" y="340" fill="#2d3142" font-size="12" font-weight="600"
+        <!-- Node: MCP server (service) -->
+        <rect x="360" y="300" width="160" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="360" y="300" width="160" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="368" y="306" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="382" y="315" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.08em">SVC</text>
+        <text x="440" y="340" fill="#2d3142" font-size="12" font-weight="600"
               font-family="'Geist', sans-serif" text-anchor="middle">MCP server</text>
-        <text x="424" y="356" fill="#4f5d75" font-size="9"
+        <text x="440" y="356" fill="#4f5d75" font-size="9"
               font-family="'Geist Mono', monospace" text-anchor="middle">Python · stdio</text>
 
-        <rect x="632" y="300" width="180" height="72" rx="6" fill="#f5f5f5"/>
-        <rect x="632" y="300" width="180" height="72" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
-        <rect x="640" y="306" width="44" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.50)" stroke-width="0.8"/>
-        <text x="662" y="315" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace"
-              text-anchor="middle" letter-spacing="0.08em">BRIDGE</text>
-        <text x="722" y="340" fill="#2d3142" font-size="12" font-weight="600"
+        <!-- Node: Bridge (focal). Tag text is ink: accent on accent-tint measures 4.23:1 at 7px, under the 4.5:1 floor -->
+        <rect x="624" y="300" width="180" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="624" y="300" width="180" height="72" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <rect x="632" y="306" width="32" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.50)" stroke-width="0.8"/>
+        <text x="648" y="315" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.08em">CORE</text>
+        <text x="714" y="340" fill="#2d3142" font-size="12" font-weight="600"
               font-family="'Geist', sans-serif" text-anchor="middle">Bridge</text>
-        <text x="722" y="356" fill="#4f5d75" font-size="9"
+        <text x="714" y="356" fill="#4f5d75" font-size="9"
               font-family="'Geist Mono', monospace" text-anchor="middle">Go · 127.0.0.1:8765</text>
 
-        <rect x="1040" y="300" width="160" height="72" rx="6" fill="#f5f5f5"/>
-        <rect x="1040" y="300" width="160" height="72" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
-        <rect x="1048" y="306" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.22)" stroke-width="0.8"/>
-        <text x="1064" y="315" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace"
-              text-anchor="middle" letter-spacing="0.08em">REST</text>
-        <text x="1120" y="340" fill="#2d3142" font-size="12" font-weight="600"
+        <!-- Node: Discord API (cloud) -->
+        <rect x="1056" y="300" width="160" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="1056" y="300" width="160" height="72" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <rect x="1064" y="306" width="36" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.22)" stroke-width="0.8"/>
+        <text x="1082" y="315" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace"
+              text-anchor="middle" letter-spacing="0.08em">CLOUD</text>
+        <text x="1136" y="340" fill="#2d3142" font-size="12" font-weight="600"
               font-family="'Geist', sans-serif" text-anchor="middle">Discord API</text>
-        <text x="1120" y="356" fill="#4f5d75" font-size="9"
-              font-family="'Geist Mono', monospace" text-anchor="middle">REST · v10</text>
+        <text x="1136" y="356" fill="#4f5d75" font-size="9"
+              font-family="'Geist Mono', monospace" text-anchor="middle">discord.com/api/v10</text>
 
-        <rect x="632" y="160" width="180" height="72" rx="6" fill="#f5f5f5"/>
-        <rect x="632" y="160" width="180" height="72" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
-        <rect x="640" y="166" width="28" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.50)" stroke-width="0.8"/>
-        <text x="654" y="175" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace"
+        <!-- Node: Cache (store) -->
+        <rect x="624" y="160" width="180" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="624" y="160" width="180" height="72" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="632" y="166" width="28" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.50)" stroke-width="0.8"/>
+        <text x="646" y="175" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace"
               text-anchor="middle" letter-spacing="0.08em">DB</text>
-        <text x="722" y="200" fill="#2d3142" font-size="12" font-weight="600"
+        <text x="714" y="200" fill="#2d3142" font-size="12" font-weight="600"
               font-family="'Geist', sans-serif" text-anchor="middle">Cache</text>
-        <text x="722" y="216" fill="#4f5d75" font-size="9"
+        <text x="714" y="216" fill="#4f5d75" font-size="9"
               font-family="'Geist Mono', monospace" text-anchor="middle">SQLite · per account</text>
 
-        <rect x="632" y="448" width="180" height="72" rx="6" fill="#f5f5f5"/>
-        <rect x="632" y="448" width="180" height="72" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
-        <rect x="640" y="454" width="32" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.50)" stroke-width="0.8"/>
-        <text x="656" y="463" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace"
+        <!-- Node: Credentials (store) -->
+        <rect x="624" y="440" width="180" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="624" y="440" width="180" height="72" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="632" y="446" width="32" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.50)" stroke-width="0.8"/>
+        <text x="648" y="455" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace"
               text-anchor="middle" letter-spacing="0.08em">FILE</text>
-        <text x="722" y="488" fill="#2d3142" font-size="12" font-weight="600"
+        <text x="714" y="480" fill="#2d3142" font-size="12" font-weight="600"
               font-family="'Geist', sans-serif" text-anchor="middle">Credentials</text>
-        <text x="722" y="504" fill="#4f5d75" font-size="9"
+        <text x="714" y="496" fill="#4f5d75" font-size="9"
               font-family="'Geist Mono', monospace" text-anchor="middle">accounts.json · 0600</text>
 
-        <!-- Legend -->
+        <!-- Legend strip: every node treatment and arrow colour used above, nothing else -->
         <line x1="64" y1="616" x2="1216" y2="616" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
         <text x="64" y="636" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace"
               letter-spacing="0.18em">LEGEND</text>
@@ -197,14 +202,26 @@
         <rect x="140" y="628" width="14" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
         <text x="162" y="636" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Focal</text>
 
-        <rect x="260" y="628" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <text x="282" y="636" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Service</text>
+        <rect x="232" y="628" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="254" y="636" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Service</text>
 
-        <rect x="380" y="628" width="14" height="10" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
-        <text x="402" y="636" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Store</text>
+        <rect x="332" y="628" width="14" height="10" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <text x="354" y="636" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Store</text>
 
-        <rect x="500" y="628" width="14" height="10" rx="2" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
-        <text x="522" y="636" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">External</text>
+        <rect x="420" y="628" width="14" height="10" rx="2" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <text x="442" y="636" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Cloud</text>
+
+        <rect x="508" y="628" width="14" height="10" rx="2" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+        <text x="530" y="636" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">External</text>
+
+        <line x1="648" y1="633" x2="676" y2="633" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="684" y="636" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Local I/O</text>
+
+        <line x1="780" y1="633" x2="808" y2="633" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="816" y="636" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Local HTTP</text>
+
+        <line x1="920" y1="633" x2="948" y2="633" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <text x="956" y="636" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Network, on demand</text>
       </svg>
     </div>
   </div>
