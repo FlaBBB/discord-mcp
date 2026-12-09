@@ -4,8 +4,8 @@
 
 - Let an MCP agent read and write Discord through a small local daemon.
 - Work with bot tokens and user tokens, and with several accounts at once.
-- Keep idle cost near zero: no gateway connection, no polling, no background
-  message ingestion.
+- Keep idle cost near zero: no background polling; every Discord call is tied
+  to a tool invocation.
 - Keep disk usage bounded per account, even for accounts in very large servers.
 - Keep Discord tokens out of the MCP process and out of the HTTP API.
 
@@ -18,14 +18,7 @@
 
 ## Components
 
-```mermaid
-flowchart LR
-  Client["MCP client<br/>Claude, Cursor, Codex"] -->|"stdio MCP"| MCP["discord-mcp-server<br/>Python · pure tool layer"]
-  MCP -->|"JSON over HTTP<br/>127.0.0.1:8765<br/>?account=name"| Bridge["discord-bridge<br/>Go"]
-  Bridge -->|"REST, per tool call"| Discord["discord.com/api/v10"]
-  Bridge --> Accounts[("accounts.json<br/>0600")]
-  Bridge --> Cache[("SQLite<br/>per-account cache")]
-```
+[Open the full architecture diagram](architecture.png).
 
 ### `discord-bridge` (Go)
 
@@ -89,18 +82,6 @@ sequenceDiagram
 A send follows the same path with `POST /channels/{id}/messages`. The response
 message is cached and returned.
 
-## Why not the gateway?
-
-A gateway connection receives every event for every guild the account can see.
-For user accounts that can be dozens of servers and thousands of channels, and
-the daemon would write continuously. It would also need privileged intents,
-reconnect handling, and event ordering, all for data that is usually read on
-demand.
-
-The trade-off is explicit: there is no push. An agent that needs fresh messages
-calls `list_messages`; new DMs are discovered by `list_channels`. This keeps the
-daemon cheap and predictable.
-
 ## Cache design
 
 The cache is an optimization and a short-lived working set, not a source of
@@ -151,7 +132,7 @@ message, so the agent sees an actionable error instead of a stack trace.
 
 ## Resource profile
 
-- One Go binary, no CGO, no gateway sockets.
+- One Go binary, no CGO.
 - One Python stdio process per MCP client session.
 - Idle: HTTP listener + occasional six-hour cache prune.
 - Active: one REST call per tool invocation, bounded response sizes, bounded

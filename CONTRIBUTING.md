@@ -62,8 +62,8 @@ Out of scope for now:
 
 - Never commit the accounts file, tokens, database files, downloads, or real message dumps.
 - Redact IDs and message content from bug reports when they are private.
-- User-mode changes get extra scrutiny: they must not add gateway connections or
-  background polling.
+- User-mode changes get extra scrutiny: they must not add background polling or
+  event subscriptions.
 - Account-management changes must not print tokens or write them outside the
   owner-only accounts file.
 

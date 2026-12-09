@@ -47,8 +47,8 @@ If the name already exists, `account add` refuses unless `--force` is given.
 3. For `list_guild_members`, enable **Server Members Intent** under Bot settings.
    Discord gates the member-list REST endpoint behind that privileged intent.
 
-You do **not** need the Message Content intent. The bridge never opens a gateway
-connection; REST history and send endpoints are sufficient.
+You do **not** need the Message Content intent; REST history and send endpoints
+are sufficient.
 
 ### Bot limitations
 
@@ -70,8 +70,7 @@ connection; REST history and send endpoints are sufficient.
 ```
 
 The bridge sends no `Bot ` prefix, uses Discord's browser user-agent and
-`X-Super-Properties` headers, and makes REST requests only when a tool runs. It
-never opens a gateway connection.
+`X-Super-Properties` headers, and makes REST requests only when a tool runs.
 
 Use a dedicated account if you proceed, keep the token private, and be prepared
 to lose it. Do not use a primary account.
@@ -92,7 +91,7 @@ to lose it. Do not use a primary account.
 ./bin/discord-bridge account remove alt
 ```
 
-The daemon reloads the accounts file on the next request, so adding or removing
+The bridge reloads the accounts file on the next request, so adding or removing
 an account does not require a restart. If several accounts exist and none is the
 default, tools that omit `account` return an error listing the names; the agent
 can call `list_accounts` first.

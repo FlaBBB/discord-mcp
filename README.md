@@ -1,9 +1,9 @@
 # discord-mcp
 
 A Model Context Protocol server for Discord that works with **bot accounts** and
-**user accounts**, supports **multiple accounts at once**, and never subscribes
-to the gateway. The bridge fetches only what a tool call asks for, caches it per
-account in a bounded SQLite file, and stays idle otherwise.
+**user accounts**, supports **multiple accounts at once**, and acts on demand.
+The bridge fetches only what a tool call asks for, caches it per account in a
+bounded SQLite file, and stays idle otherwise.
 
 > [!WARNING]
 > This project is unofficial and not endorsed by Discord. Using a **user token**
@@ -11,33 +11,19 @@ account in a bounded SQLite file, and stays idle otherwise.
 > the account terminated. Bot mode is the supported, low-risk path. See
 > [Authentication](docs/authentication.md).
 
-## Why on demand?
+## How it works
 
-A WhatsApp account has a handful of chats. A Discord account can be in dozens of
-servers with thousands of channels, and a busy server produces more messages
-than a local mirror should ever keep. This bridge therefore:
+A Discord account can be in dozens of servers with thousands of channels.
+Nothing is mirrored locally: each tool call makes the REST request it needs, and
+fetched messages go into a bounded per-account cache (default 50k messages per
+account, 200 per channel, 7 days). Idle cost is one local Go process.
 
-- never opens a gateway WebSocket and never listens for every event;
-- calls Discord's REST API only when an MCP tool runs;
-- caches fetches per account with hard size and age limits (default 50k messages
-  per account, 200 per channel, 7 days);
-- keeps message bodies out of the cache unless they were explicitly requested.
-
-Idle cost is one local Go process with no Discord traffic. See
-[Architecture](docs/architecture.md) for the full flow.
-
-```mermaid
-flowchart LR
-  Client["MCP client"] -->|stdio| MCP["discord-mcp-server<br/>Python"]
-  MCP -->|"HTTP · loopback · account name"| Bridge["discord-bridge<br/>Go"]
-  Bridge -->|"REST · on demand"| Discord["Discord API"]
-  Bridge --> Accounts[("accounts.json<br/>0600")]
-  Bridge --> Cache[("SQLite cache<br/>per account · bounded")]
-```
+[![Architecture: MCP client to MCP server to Go bridge to Discord REST, with a local per-account cache and credentials file](docs/architecture.png)](docs/architecture.png)
 
 ## Features
 
-- Multiple named accounts (bot or user) in one daemon; choose one per tool call.
+- Multiple named accounts (bot or user) in one bridge process; choose one per
+  tool call.
 - List servers, channels, DMs, members and message history.
 - Send and edit messages, upload files, react, delete messages, download
   attachments.
@@ -85,7 +71,7 @@ resolved identity. The token is read with hidden input (or from stdin with
    users' messages, or Send Messages in Threads to post in threads.
 3. Only if you need `list_guild_members`: enable **Server Members Intent** in the
    Bot settings. Discord requires it for the member-list REST endpoint.
-   **Message Content Intent is not needed** — no gateway connection is used.
+   **Message Content Intent is not needed.**
 
 ### User token setup
 
@@ -118,8 +104,7 @@ is configured.
 ./bin/discord-bridge account remove alt
 ```
 
-The daemon notices account file changes on the next request; no restart is
-needed. If several accounts exist and none is default, tools that omit `account`
+The bridge reloads account changes on the next request; no restart is needed. If several accounts exist and none is default, tools that omit `account`
 return an error listing the available names.
 
 Accounts live at the platform config directory, normally:
@@ -160,23 +145,6 @@ sees a Discord token.
 
 Ask the agent to call `list_accounts`; it then passes `account="personal"` (or
 whichever name) on other tools.
-
-## Run as a daemon
-
-```bash
-make build
-mkdir -p ~/.config/systemd/user
-cp systemd/discord-bridge.service ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now discord-bridge
-```
-
-Adjust `WorkingDirectory`, `ExecStart` and `ReadWritePaths` in the unit if the
-repository is not at `~/Project/discord-mcp`. Logs:
-
-```bash
-journalctl --user -u discord-bridge -f
-```
 
 ## Configuration
 
@@ -233,8 +201,8 @@ and returns are in [docs/tools.md](docs/tools.md).
 
 ## Limits and trade-offs
 
-- **No realtime updates.** There is no gateway listener; the agent sees new
-  messages when it calls a read tool. This is intentional.
+- **Point-in-time reads.** New messages appear when the agent calls a read
+  tool; nothing is pushed.
 - **No Discord-wide message search.** Discord exposes search to user clients but
   not to bots; `search_messages` only sees messages already fetched. Use
   `list_messages` with `before_id` to page.
@@ -276,7 +244,6 @@ Layout:
 discord-bridge/       Go REST proxy, account manager, bounded SQLite cache
 discord-mcp-server/   Python MCP stdio server (tools only, no Discord code)
 docs/                 architecture, authentication, tool reference
-systemd/              user service unit
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
