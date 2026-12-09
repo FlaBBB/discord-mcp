@@ -3,8 +3,8 @@
 .env.*
 accounts.json
 # Bridge runtime state
-store/
-bin/
+/store/
+/bin/
 *.db
 *.db-shm
 *.db-wal
