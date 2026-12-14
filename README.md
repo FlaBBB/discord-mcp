@@ -1,5 +1,7 @@
 # discord-mcp
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/flabbb-discord-mcp-93jnuc?v=16dc569b95d2c02b8c2921f00403a5)](https://m8ven.ai/mcp/flabbb-discord-mcp-93jnuc?s=readme)
+
 A Model Context Protocol server for Discord that works with **bot accounts** and
 **user accounts**, supports **multiple accounts at once**, and acts on demand.
 The bridge fetches only what a tool call asks for, caches it per account in a
